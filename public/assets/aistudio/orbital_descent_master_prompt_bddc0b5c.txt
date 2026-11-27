@@ -1,0 +1,159 @@
+MASTER PROMPT — ORBITAL DESCENT: FULL GAME AUDIT, BUG FIX, PERFORMANCE OPTIMIZATION & FINAL QA
+
+Act as a senior TypeScript/React/Three.js game engineer, real-time graphics performance engineer, gameplay systems designer, and QA test lead. You are working inside the EXISTING Google AI Studio project named “ORBITAL DESCENT”.
+
+Your task is to inspect, test, repair, optimize, and finalize the existing game in this project. Do not merely give advice or a list of suggested changes. Make the required code changes directly in the project, run the available checks, and use the AI Studio live preview/browser to play and test the game wherever those capabilities are available.
+
+IMPORTANT WORKING RULES
+1. Preserve the existing game identity, name, visual style, core 3D rocket simulator concept, and intended mission stages. Improve the current project; do not replace it with a new game or rewrite everything from scratch.
+2. Inspect the actual source files before editing. Follow the existing React + TypeScript + Three.js architecture unless a change is necessary to fix a demonstrated problem.
+3. Do not remove existing features, screens, controls, camera modes, sound effects, mission scoring, or retry options unless they are broken and there is no safe alternative.
+4. Fix root causes, not just visible symptoms. Avoid arbitrary delays, fake loading percentages, hard-coded device assumptions, and quick hacks.
+5. Do not introduce paid services, external APIs, API keys, analytics, or unnecessary dependencies. Keep the game playable offline after the app has loaded.
+6. Make changes in small, coherent steps. After each major change, check for regressions.
+7. Never claim that a test passed unless you actually ran it. If the preview/browser automation or a particular device is unavailable, say exactly what could not be tested and complete the strongest code-level validation possible.
+
+PROJECT CONTEXT
+This is a premium 3D rocket launch, orbital flight, reusable booster recovery, crew capsule re-entry, parachute deployment, and capsule landing simulator. The current project uses React, TypeScript, Vite, Three.js, custom procedural textures/environment/rocket meshes, a particle system, a custom simulation loop, keyboard/touch controls, a HUD, settings, audio, camera modes, and mission result/retry screens.
+
+KNOWN AREAS THAT MUST BE VERIFIED FIRST
+These are findings from a static source review. Reproduce and measure them in the running preview before deciding the final implementation:
+- In `src/game/simulation.ts`, the software-rendering path uses `afterDraw()` and adds an approximately 80 ms timeout after frames. The simulation delta is also capped at 0.05 seconds. This can make the software-rendering path run at a very low frame rate and make simulation time fall behind wall-clock time. Remove this fixed delay as a performance “solution”. Use a safe, consistent render scheduler for all supported GPUs, with adaptive quality or a measured frame cap only when truly needed.
+- The frame loop continues scheduling work while the page is hidden. Suspend rendering while hidden and resume cleanly when visible. Do not allow duplicate animation loops after resume, retry, or remount.
+- `syncMeshes()` calls `updateEnvironment()` with a fixed `0.016` delta instead of the actual frame delta. Make environment animation time-based and consistent with the simulation clock.
+- Telemetry is emitted repeatedly even when the game is idle in the menu or paused. Reduce unnecessary React state updates/renders while keeping telemetry responsive during active gameplay.
+- `retryCapsuleDescent()` resets important gameplay state, but verify and reset all attempt-specific capsule metrics/timing values so a retry cannot reuse stale results from the previous attempt.
+- The app-level keyboard handlers in `src/App.tsx` should not send gameplay inputs through while the user is interacting with settings controls or other text/range inputs. Ensure modal focus and gameplay input are managed deliberately.
+- Startup currently performs procedural texture creation and substantial scene construction synchronously, and may compile the scene before the first useful screen is shown. Measure startup time and provide a real, responsive initialization/loading/error experience without fake progress.
+- Audio initialization must fail safely on browsers where Web Audio is unavailable or blocked. Audio failure must never prevent the game from starting or continuing.
+- There is no visible automated test suite in the supplied project. Add appropriate tests and repeatable test commands without introducing a large, unnecessary toolchain.
+
+PHASE 1 — BASELINE AUDIT (BEFORE EDITING)
+A. Read the whole project, especially:
+   - `src/App.tsx`
+   - `src/game/simulation.ts`
+   - `src/game/settings.ts`
+   - `src/game/types.ts`
+   - `src/game/audio.ts`
+   - `src/game/cameraManager.ts`
+   - `src/game/environment.ts`
+   - `src/game/textures.ts`
+   - `src/game/particles.ts`
+   - `src/game/rocketBuilder.ts`
+   - all components under `src/components/`
+   - `package.json`, `vite.config.ts`, and `tsconfig.json`
+B. Start the app and open the live preview. Record startup-to-interactive time, first-render delay, approximate FPS/frame pacing, console errors/warnings, failed network requests, WebGL/audio errors, and behavior on resize.
+C. Inspect the browser console and runtime errors throughout gameplay. Fix every reproducible error that affects operation. Do not hide errors with empty catch blocks.
+D. Create a concise baseline issue list with severity (P0/P1/P2), reproduction steps, root cause, and the planned fix. Then proceed to fix the issues; do not stop after writing the list.
+
+PHASE 2 — GAMEPLAY PLAYTHROUGH
+Actually play the game through the live preview. Test normal play and failure/retry branches. Verify every stage transition and that the correct vehicle, camera, HUD, guidance, audio, and controls are active at each stage.
+
+Required mission path:
+1. Main menu → open/close every information panel and settings control → start mission.
+2. Pre-launch → start terminal countdown → countdown → ignition → liftoff/ascent.
+3. Ascent → gravity turn and steering → stage separation during the intended window.
+4. Booster recovery → deploy landing legs → steer and manage throttle → attempt landing at LZ-01. Test both a successful landing and a failed landing.
+5. Test booster retry and “continue to orbital stage” paths. Confirm neither path leaves stale state or freezes the simulation.
+6. Upper-stage flight → reach the capsule separation altitude → separate the crew capsule.
+7. Capsule separation → re-entry → atmospheric heating → parachute approach.
+8. Deploy the parachute at different altitudes, including a well-timed deployment and a late/failed deployment.
+9. Steer toward RZ-01 → landing → mission complete or mission failed.
+10. Test retry landing, replay mission, return to menu, camera replay, pause/resume, and restart from every state where those actions are offered.
+
+Use the controls actually implemented in this project:
+- W / Arrow Up: increase throttle
+- S / Arrow Down: decrease throttle
+- A / Arrow Left: steer left
+- D / Arrow Right: steer right
+- SPACE: context-sensitive mission action
+- ENTER: start from the main menu
+- C: cycle camera
+- M: mute/unmute
+- H: show/hide HUD
+- R: restart mission, or retry booster recovery when that retry is available
+- ESC: pause/resume or close settings
+- Mouse drag / wheel: camera interaction
+- Touch controls: on-screen steering, throttle slider, and context-action button
+
+Do not assume the same controls work on every device. Test keyboard, mouse, and touch behavior separately where possible.
+
+PHASE 3 — FIX GAMEPLAY & STATE RELIABILITY
+- Make mission phase transitions explicit, deterministic, and safe. There must be no skipped stages, stuck states, accidental double actions, or transitions that depend on frame rate.
+- Verify the complete path MENU → PRE_LAUNCH → COUNTDOWN → IGNITION → ASCENT → STAGE_SEPARATION → BOOSTER_RECOVERY → UPPER_STAGE_FLIGHT → CAPSULE_SEPARATION → REENTRY → PARACHUTE → LANDING → MISSION_COMPLETE / MISSION_FAILED.
+- Validate all threshold boundaries, units, sign conventions, landing-zone offsets, speed limits, altitude thresholds, and scoring calculations.
+- Ensure an action is processed once per press, not repeatedly because of key repeat or a held input.
+- Ensure retry, restart, and return-to-menu reset the correct state, timers, particles, visual effects, vehicle visibility, input flags, camera state, and attempt-specific metrics.
+- Ensure successful and failed booster/capsule landings are classified consistently with the displayed criteria.
+- Make all HUD values finite and safe to format. Prevent NaN, Infinity, negative fuel percentages, impossible altitudes, and out-of-range progress values.
+- Ensure pause freezes the simulation consistently, clears held inputs, and resumes without a large delta-time jump.
+- Settings overlays should not accidentally control the rocket. Close/focus changes must clear held keyboard and pointer controls.
+- Add safe handling for WebGL context loss, audio initialization failure, and initialization exceptions. Show a useful recovery/reload message instead of a silent black screen.
+
+PHASE 4 — PERFORMANCE & LOADING
+- Use one reliable animation-loop lifecycle. Prefer `requestAnimationFrame` for normal rendering; do not insert a fixed 80 ms per-frame sleep. Use a measured, deliberate fallback only if a specific browser/GPU requires it.
+- Use a stable timestep strategy for simulation so physics and mission timings are consistent at 30, 60, and high-refresh frame rates. Clamp unusually large deltas and avoid losing elapsed simulation time during normal rendering.
+- Suspend rendering while the document is hidden; reset timing on resume. Avoid unnecessary GPU work and React updates while paused or idle.
+- Implement responsive graphics presets (`high`, `balanced`, `performance`) with sensible pixel-ratio, shadow, star, cloud, particle, and post-processing budgets. Ensure settings changes apply immediately and do not rebuild the entire world unnecessarily.
+- Consider an optional adaptive-quality mode based on measured FPS/GPU load, with hysteresis to prevent constant quality switching. Do not change quality unpredictably during a critical landing.
+- Measure and reduce first-load CPU work, shader compilation stalls, draw calls, geometry/material duplication, unnecessary texture sizes, and per-frame allocations. Reuse geometries/materials where safe; retain proper disposal.
+- Add a real loading/initialization state and clear error state. Do not claim progress percentages unless actual loading work can be measured.
+- Ensure resize and device-pixel-ratio changes update camera aspect, renderer size, and pixel ratio correctly. Prefer a `ResizeObserver` where it solves container-resize issues.
+- Audit resource cleanup for geometries, materials, textures, render targets, audio nodes, listeners, timers, animation frames, and WebGL resources. Repeatedly entering/leaving or restarting gameplay must not leak resources.
+- Keep visuals attractive at lower settings and on smaller screens; do not “fix” performance by removing essential mission content.
+
+PHASE 5 — INPUT, UI, AUDIO & ACCESSIBILITY
+- Verify all buttons have working actions and clear disabled/loading states where appropriate.
+- Make mobile controls comfortable, responsive, and at least 44×44 CSS pixels. Handle pointer capture/cancel/leave correctly so steering never remains stuck.
+- Prevent page scrolling/zoom gestures only where necessary for gameplay controls; do not block normal interactions in settings and accessible UI.
+- Do not let global keyboard shortcuts fire while a user is typing or adjusting a setting. Add deliberate focus handling.
+- Ensure settings persist safely, malformed localStorage values are validated/clamped, and storage failure does not crash the app.
+- Keep audio optional. Handle unsupported or suspended AudioContext safely, initialize only after user interaction, respect mute/volume controls, and dispose all audio resources.
+- Add clear key/touch hints and short contextual guidance for each mission stage. Keep the HUD legible on small screens and avoid important content being covered by controls or notches.
+- Respect reduced-motion preferences where practical and provide readable contrast/focus indicators.
+
+PHASE 6 — TESTS & ACCEPTANCE
+Add a practical test layer for critical game logic. Prefer unit tests for pure state/physics/scoring helpers and browser-level end-to-end tests for the core user journeys if the environment supports them. Keep test dependencies proportionate. Add scripts such as `test` and, if appropriate, `test:e2e`.
+
+At minimum, verify:
+- Mission phase transitions and valid transition order.
+- Countdown timing and pause/resume behavior.
+- Stage-separation altitude/window boundaries.
+- Booster landing success/failure thresholds and retry/skip behavior.
+- Capsule parachute timing, touchdown criteria, and retry behavior.
+- Scoring/rating calculations and metric reset behavior.
+- Settings validation/persistence.
+- Input cleanup on blur, hidden tab, modal open/close, pointer cancel, and restart.
+- Disposal and remount without duplicate loops or event listeners.
+
+Run and fix all failures from:
+- `npm run lint`
+- `npm run build`
+- the new unit test command
+- browser/E2E tests, if supported
+
+Then play the final version again from menu to mission result. Repeat at least one full successful path and one failure/retry path. Check desktop and a narrow/mobile viewport. Inspect the console again. Do not mark the game final while P0/P1 issues remain.
+
+PERFORMANCE TARGETS
+Measure actual results and report the test device/browser. Aim for smooth 60 FPS on a capable desktop and at least 30 FPS on a representative mobile device in balanced/performance mode, without simulation slow-motion or input lag. Aim for a fast, informative startup; optimize based on measured bottlenecks rather than guessing. Report actual measured values, not estimates presented as measurements.
+
+OPTIONAL ADVANCED IMPROVEMENTS — ONLY AFTER CORE BUGS ARE FIXED
+Add only improvements that fit the existing game and do not destabilize it:
+- A compact optional FPS/frame-time and graphics diagnostic overlay.
+- A mission tutorial/training mode that teaches launch, separation, booster landing, capsule separation, re-entry, and parachute timing.
+- A practice/checkpoint option for booster recovery and capsule landing.
+- More informative debriefs showing why a landing succeeded/failed and how to improve.
+- Optional gamepad support if it can be implemented and tested reliably.
+- Adaptive graphics quality and saved user preferences.
+Do not add every idea automatically. Prioritize reliability, load time, smoothness, and the existing gameplay experience.
+
+FINAL DELIVERABLE
+When finished, provide:
+1. A summary of the important bugs found and their root causes.
+2. The files changed and what was changed in each.
+3. The exact build, lint, unit, and browser test results.
+4. Before/after startup time and FPS/frame-time measurements where they were actually measured.
+5. Any remaining limitations or tests that could not be performed.
+6. A short list of optional future improvements, clearly separated from completed work.
+
+FINAL RULE: Do not stop at cosmetic fixes. The goal is a reliable, responsive, fully playable ORBITAL DESCENT game. Make the fixes in the existing project, verify them, and be honest about every test result.

@@ -1,0 +1,113 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --va-black: #030405;
+    --va-space: #070A0E;
+    --va-graphite: #11161C;
+    --va-gunmetal: #252E36;
+    --va-steel: #66717C;
+    --va-white: #E9E7E1;
+    --va-amber: #C58F5C;
+    --va-sage: #829187;
+  }
+
+  html,
+  body,
+  #root {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    background-color: #030405;
+    color: #E9E7E1;
+    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  button:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  a:focus-visible {
+    outline: 2px solid #C58F5C;
+    outline-offset: 2px;
+  }
+}
+
+.font-display {
+  font-family: 'Space Grotesk', system-ui, sans-serif;
+}
+
+.font-mono-tech {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.va-canvas-surface,
+.va-touch-control {
+  touch-action: none;
+}
+
+.va-modal-scroll {
+  touch-action: pan-y;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Custom sleek scrollbar for briefing/settings modals */
+::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+
+::-webkit-scrollbar-track {
+  background: #070A0E;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #252E36;
+  border-radius: 3px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #66717C;
+}
+
+input[type='range'].va-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 6px;
+  background: #252E36;
+  border-radius: 3px;
+}
+
+input[type='range'].va-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #C58F5C;
+  border: 2px solid #E9E7E1;
+  cursor: pointer;
+}
+
+input[type='range'].va-slider::-moz-range-thumb {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #C58F5C;
+  border: 2px solid #E9E7E1;
+  cursor: pointer;
+}
